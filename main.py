@@ -83,17 +83,23 @@ async def validate(
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
 
-    async with _pool.acquire() as conn:
-        row = await conn.fetchrow(
-            "select * from public.validate_updater_access($1,$2,$3,$4,$5)",
-            payload.account_email,
-            payload.device_id,
-            payload.app_version or "",
-            client_ip,
-            user_agent,
-        )
+    try:
+        async with _pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "select * from public.validate_updater_access($1,$2,$3,$4,$5)",
+                payload.account_email,
+                payload.device_id,
+                payload.app_version or "",
+                client_ip,
+                user_agent,
+            )
+    except Exception as e:
+        # Log the DB error for diagnosis (appears in Render logs)
+        print(f"[ERROR] Database query failed: {e}")
+        raise HTTPException(status_code=500, detail="validation failed: database error")
 
     if row is None:
+        print("[ERROR] validate_updater_access returned no row")
         raise HTTPException(status_code=500, detail="validation failed")
 
     return _format_validation_row(row)
