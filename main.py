@@ -42,7 +42,13 @@ async def startup() -> None:
     global _pool
     if not DATABASE_URL:
         return
-    _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
+    try:
+        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
+    except Exception as e:
+        # Log the error but don't fail startup - allows health check to work
+        # and requests will fail with a clear 500 error about database
+        print(f"[WARNING] Failed to connect to database on startup: {e}")
+        _pool = None
 
 
 @app.on_event("shutdown")
